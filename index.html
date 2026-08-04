@@ -256,12 +256,15 @@
       <div class="escopo-wrap" id="escopo-wrap">
         <span class="lbl" style="margin-top:4px">2 · O que trazer?</span>
         <div class="sel-wrap">
+          <!-- [v2.3] Rótulo "(cliente + time)" removido — as 5 opções
+               trazem cliente + time igualmente, então a menção só em 2
+               delas estava sugerindo (errado) que as outras não traziam. -->
           <select id="sel-escopo">
-            <option value="hoje">📅 Todas de hoje (cliente + time)</option>
-            <option value="ontem">📅 Ontem / último dia útil (cliente + time)</option>
-            <option value="ultimas10">Últimas 10 mensagens</option>
-            <option value="ultimas30" selected>Últimas 30 mensagens</option>
-            <option value="ultimas50">Últimas 50 mensagens</option>
+            <option value="hoje">📅 Todas de hoje</option>
+            <option value="ontem">📅 Ontem / último dia útil</option>
+            <option value="ultimas25">Últimas 25 mensagens</option>
+            <option value="ultimas50" selected>Últimas 50 mensagens</option>
+            <option value="ultimas75">Últimas 75 mensagens</option>
           </select>
           <span class="sel-arrow">▼</span>
         </div>
@@ -272,12 +275,15 @@
       <div id="result-inner"></div>
     </div>
   </main>
-  <footer>argus-resumo v2.2 · claude haiku</footer>
+  <footer>argus-resumo v2.3 · claude haiku</footer>
   <script>
     const GAS_URL = "https://script.google.com/macros/s/AKfycbxuedSXHa0TcP38tNSfCqAhisoIszpoEW9bFa5pUSqqqSjhNE5GqzseITMg_PdP4GCSpw/exec";
+    // [v2.3] Recortes trocados de 10/30/50 para 25/50/75 — precisa bater
+    // exatamente com os valores de escopo que o ARGUS-RESUMO-GITHUB.gs
+    // (getMensagensDoGrupo) reconhece, senão o backend não aplica limite.
     const LABELS = {
       hoje:'Hoje', ontem:'Ontem / Últ. dia útil',
-      ultimas10:'Últimas 10', ultimas30:'Últimas 30', ultimas50:'Últimas 50'
+      ultimas25:'Últimas 25', ultimas50:'Últimas 50', ultimas75:'Últimas 75'
     };
     let clientes = [];
     // Nome de exibição padronizado: sempre Nome do Grupo (Coluna F),
