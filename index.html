@@ -100,6 +100,27 @@
     }
     select:focus { border-color: var(--accent); }
     select:disabled { opacity: .4; cursor: not-allowed; }
+    /* [v2.4] input[type=date] no mesmo padrão visual dos selects */
+    input[type="date"] {
+      width: 100%;
+      height: 52px;
+      background: var(--bg);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 1rem;
+      padding: 0 16px;
+      outline: none;
+      cursor: pointer;
+      transition: border-color .2s;
+      color-scheme: dark;
+    }
+    input[type="date"]:focus { border-color: var(--accent); }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(1) brightness(1.6);
+      cursor: pointer;
+    }
     .sel-arrow {
       position: absolute; right: 16px; top: 50%;
       transform: translateY(-50%);
@@ -223,6 +244,7 @@
       .subtitle { font-size: .68rem; }
       .card { padding: 18px 16px; }
       select { height: 54px; font-size: 1rem; }
+      input[type="date"] { height: 54px; font-size: 1rem; }
       .btn { height: 56px; font-size: .85rem; }
       .resumo-box { font-size: 1rem; line-height: 1.8; padding: 16px; }
       .sugs li { font-size: .95rem; padding: 14px; }
@@ -259,14 +281,19 @@
           <!-- [v2.3] Rótulo "(cliente + time)" removido — as 5 opções
                trazem cliente + time igualmente, então a menção só em 2
                delas estava sugerindo (errado) que as outras não traziam. -->
+          <!-- [v2.4] "Ontem" removido, virou "Outra data" com calendário
+               (limitado aos últimos 30 dias, mesma retenção do LOG_WEBHOOK). -->
           <select id="sel-escopo">
             <option value="hoje">📅 Todas de hoje</option>
-            <option value="ontem">📅 Ontem / último dia útil</option>
             <option value="ultimas25">Últimas 25 mensagens</option>
             <option value="ultimas50" selected>Últimas 50 mensagens</option>
             <option value="ultimas75">Últimas 75 mensagens</option>
+            <option value="data">🗓️ Outra data...</option>
           </select>
           <span class="sel-arrow">▼</span>
+        </div>
+        <div class="sel-wrap" id="data-wrap" style="display:none; margin-top:12px;">
+          <input type="date" id="sel-data" />
         </div>
       </div>
       <button class="btn" id="btn" disabled onclick="resumir()">Resumir</button>
@@ -275,17 +302,29 @@
       <div id="result-inner"></div>
     </div>
   </main>
-  <footer>argus-resumo v2.3 · claude haiku</footer>
+  <footer>argus-resumo v2.4 · claude haiku</footer>
   <script>
     const GAS_URL = "https://script.google.com/macros/s/AKfycbxuedSXHa0TcP38tNSfCqAhisoIszpoEW9bFa5pUSqqqSjhNE5GqzseITMg_PdP4GCSpw/exec";
-    // [v2.3] Recortes trocados de 10/30/50 para 25/50/75 — precisa bater
+    // [v2.4] Recortes trocados de 10/30/50 para 25/50/75 — precisa bater
     // exatamente com os valores de escopo que o ARGUS-RESUMO-GITHUB.gs
     // (getMensagensDoGrupo) reconhece, senão o backend não aplica limite.
+    // "ontem" removido, virou "data" (calendário livre nos últimos 30 dias).
     const LABELS = {
-      hoje:'Hoje', ontem:'Ontem / Últ. dia útil',
+      hoje:'Hoje',
       ultimas25:'Últimas 25', ultimas50:'Últimas 50', ultimas75:'Últimas 75'
     };
     let clientes = [];
+    let dataEscolhidaAtual = ''; // guarda a data enviada na última consulta, pra montar a tag no resultado
+    function formatarDataBR(iso) {
+      const p = iso.split('-');
+      return p[2] + '/' + p[1] + '/' + p[0];
+    }
+    function formatarDataISO(d) {
+      const y  = d.getFullYear();
+      const m  = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return y + '-' + m + '-' + dd;
+    }
     // Nome de exibição padronizado: sempre Nome do Grupo (Coluna F),
     // com fallback para Cliente (Coluna A) caso o registro não tenha nomeGrupo.
     function nomeExibicao(c) {
@@ -339,6 +378,24 @@
         sel.disabled = false;
         sel.addEventListener('change', onClienteChange);
       });
+      // [v2.4] "Outra data" — mostra o calendário só quando selecionado,
+      // limitado aos últimos 30 dias (mesma retenção do LOG_WEBHOOK).
+      const selEscopo = document.getElementById('sel-escopo');
+      const dataWrap  = document.getElementById('data-wrap');
+      const selData   = document.getElementById('sel-data');
+      const hoje      = new Date();
+      const ha30dias  = new Date();
+      ha30dias.setDate(ha30dias.getDate() - 30);
+      selData.max = formatarDataISO(hoje);
+      selData.min = formatarDataISO(ha30dias);
+      selEscopo.addEventListener('change', function() {
+        if (this.value === 'data') {
+          dataWrap.style.display = 'block';
+          if (!selData.value) selData.value = formatarDataISO(hoje);
+        } else {
+          dataWrap.style.display = 'none';
+        }
+      });
     });
     function onClienteChange() {
       const idx  = document.getElementById('sel-cliente').value;
@@ -365,6 +422,12 @@
       const idx    = document.getElementById('sel-cliente').value;
       const escopo = document.getElementById('sel-escopo').value;
       if (idx === '') return;
+      let dataParam = '';
+      if (escopo === 'data') {
+        dataParam = document.getElementById('sel-data').value;
+        if (!dataParam) { alert('Selecione uma data.'); return; }
+      }
+      dataEscolhidaAtual = dataParam;
       const c    = clientes[parseInt(idx)];
       const btn  = document.getElementById('btn');
       const card = document.getElementById('result-card');
@@ -376,10 +439,11 @@
         '<div class="skel full"></div><div class="skel med"></div><div class="skel short"></div>' +
         '<div class="skel full" style="margin-top:16px"></div><div class="skel med"></div>';
       setTimeout(function(){ card.scrollIntoView({ behavior:'smooth', block:'start' }); }, 60);
-      const url = GAS_URL + '?action=resumo' +
+      let url = GAS_URL + '?action=resumo' +
         '&grupoId='     + encodeURIComponent(c.grupoId) +
         '&nomeCliente=' + encodeURIComponent(nomeExibicao(c)) +
         '&escopo='      + encodeURIComponent(escopo);
+      if (escopo === 'data') url += '&data=' + encodeURIComponent(dataParam);
       jsonp(url, function(err, j) {
         if (err || !j.ok) {
           inn.innerHTML = '<div class="erro-box">ERRO: ' + esc(err ? err.message : j.erro) + '</div>';
@@ -397,11 +461,15 @@
             return '<li><span class="bullet">0'+(i+1)+'</span><span>'+esc(s)+'</span></li>';
           }).join('') + '</ul>'
         : '';
+      // [v2.4] Tag de escopo mostra a data escolhida quando o escopo é "data".
+      const tagEscopo = d.escopo === 'data' && dataEscolhidaAtual
+        ? formatarDataBR(dataEscolhidaAtual)
+        : (LABELS[d.escopo] || d.escopo);
       inn.innerHTML =
         '<div class="res-header fade">' +
           '<span class="res-title">'+esc(nomeExibicao(c))+'</span>' +
           '<div class="tags">' +
-            '<span class="tag esc">'+esc(LABELS[d.escopo]||d.escopo)+'</span>' +
+            '<span class="tag esc">'+esc(tagEscopo)+'</span>' +
             '<span class="tag">'+d.totalMensagens+' msg</span>' +
           '</div>' +
         '</div>' +
